@@ -1,0 +1,5 @@
+-r requirements.txt
+
+# Annotations pour IntelliJ. Les stubs SciPy 1.17.1 excluent NumPy 2.5.
+pandas-stubs==3.1.2.261202
+scipy-stubs==1.18.1.1
