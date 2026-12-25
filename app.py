@@ -42,8 +42,18 @@ with st.sidebar:
     st.caption("SIMULATEUR DE FLOTTE")
     count = st.slider("Camions à répartir", 1, 100, 18)
     site = st.selectbox("Concasseur à modifier", SITES)
-    profile = st.radio("État simulé", PROFILES.keys(), index=2)
-    frame = readings(site, profile)
+    if "sensor_frame" not in st.session_state:
+        st.session_state.sensor_frame = readings()
+        st.session_state.profiles = dict.fromkeys(SITES, "Normal")
+        st.session_state.profiles["C1"] = "Critique"
+
+    frame = st.session_state.sensor_frame
+    profiles = st.session_state.profiles
+    profile = st.radio("État simulé", list(PROFILES),
+                       index=list(PROFILES).index(profiles[site]), key=f"profile-{site}")
+    if profile != profiles[site]:
+        profiles[site] = profile
+        frame.loc[site] = PROFILES[profile]
     with st.expander("Ajuster les capteurs"):
         for key, label in SENSORS.items():
             frame.loc[site, key] = st.number_input(
