@@ -15,12 +15,12 @@ def load_model(path):
     return joblib.load(path)
 
 
-def compare_chart(indicator, baseline, optimized):
+def compare_chart(indicator, baseline, optimized, sites):
     rows = []
     for strategy, dispatch_plan in [("Classique", baseline), ("MineOptima", optimized)]:
         grouped = dispatch_plan.groupby("Destination")
         totals = grouped.size() if indicator == "Camions" else grouped[indicator].sum()
-        for destination in SITES:
+        for destination in sites:
             rows.append({"Site": destination, "Stratégie": strategy, indicator: totals.get(destination, 0)})
     chart = alt.Chart(pd.DataFrame(rows)).mark_bar(cornerRadiusTopLeft=4, cornerRadiusTopRight=4).encode(
         x=alt.X("Site:N", title=None, axis=alt.Axis(labelAngle=0)),
@@ -41,14 +41,24 @@ with st.sidebar:
     st.title("⛏ MineOptima")
     st.caption("SIMULATEUR DE FLOTTE")
     count = st.slider("Camions à répartir", 1, 100, 18)
-    site = st.selectbox("Concasseur à modifier", SITES)
+    if "sites" not in st.session_state:
+        st.session_state.sites = list(SITES)
     if "sensor_frame" not in st.session_state:
-        st.session_state.sensor_frame = readings()
-        st.session_state.profiles = dict.fromkeys(SITES, "Normal")
+        st.session_state.sensor_frame = readings(sites=st.session_state.sites)
+        st.session_state.profiles = dict.fromkeys(st.session_state.sites, "Normal")
         st.session_state.profiles["C1"] = "Critique"
 
+    sites = st.session_state.sites
     frame = st.session_state.sensor_frame
     profiles = st.session_state.profiles
+    if st.button("➕ Ajouter un concasseur", use_container_width=True):
+        new_site = f"C{len(sites) + 1}"
+        sites.append(new_site)
+        frame.loc[new_site] = PROFILES["Normal"]
+        profiles[new_site] = "Normal"
+        st.session_state.selected_site = new_site
+        st.rerun()
+    site = st.selectbox("Concasseur à modifier", sites, key="selected_site")
     profile = st.radio("État simulé", list(PROFILES),
                        index=list(PROFILES).index(profiles[site]), key=f"profile-{site}")
     if profile != profiles[site]:
@@ -68,7 +78,7 @@ with st.sidebar:
     nominal, queues = [], []
     with st.expander("Cadences et files initiales"):
         st.caption("Une cadence nulle ferme le concasseur.")
-        for i, s in enumerate(SITES):
+        for i, s in enumerate(sites):
             left, right = st.columns(2)
             nominal.append(left.number_input(f"{s} · camions/h", 0, 60, 12))
             queues.append(right.number_input(f"{s} · en file", 0, 100, int(i == 0)))
@@ -78,16 +88,16 @@ with st.sidebar:
         consumption = st.number_input("Trajet (L/km)", 0., 50., 2., .1)
 
 st.title("Répartition des camions")
-st.caption(f"Simulation AI4I  /  {count} camions  /  3 concasseurs  /  {name}")
+st.caption(f"Simulation AI4I  /  {count} camions  /  {len(sites)} concasseurs  /  {name}")
 try:
     risk, effects, rates, distances, classic, optimal = simulate(
         artifact, name, frame, nominal, queues, count, seed,
-        alpha=alpha, beta=beta, idle=idle, consumption=consumption)
+        alpha=alpha, beta=beta, idle=idle, consumption=consumption, sites=sites)
 except ValueError as error:
     st.warning(str(error))
     st.stop()
 
-for i, col in enumerate(st.columns(3)):
+for i, col in enumerate(st.columns(len(sites))):
     with col.container(border=True):
         if not rates[i]:
             status = "Fermé"
@@ -98,10 +108,10 @@ for i, col in enumerate(st.columns(3)):
         else:
             status = "Normal"
         color = {"Alerte": "red", "Normal": "green", "Surveillance": "orange", "Fermé": "gray"}[status]
-        st.markdown(f"**Concasseur {SITES[i]}**  :{color}-badge[{status}]")
+        st.markdown(f"**Concasseur {sites[i]}**  :{color}-badge[{status}]")
         st.metric("Risque de panne", f"{risk[i]:.2%}")
         st.progress(float(risk[i]))
-        assigned = (optimal.Destination == SITES[i]).sum()
+        assigned = (optimal.Destination == sites[i]).sum()
         st.caption(f"{rates[i]:.1f} camions/h  ·  {queues[i]} en file  ·  {assigned} affectés")
 
 overview, fleet, diagnosis = st.tabs(["Comparaison", "Plan de transport", "Diagnostic et modèles"])
@@ -119,7 +129,7 @@ with overview:
     for col, metric in zip(st.columns(2), ["Camions", "Attente (min)"]):
         with col:
             st.markdown(f"**{metric} par concasseur**")
-            compare_chart(metric, classic, optimal)
+            compare_chart(metric, classic, optimal, sites)
     st.dataframe(summary.round(2), width="stretch")
     st.caption("Coût = α × minutes d’attente cumulées + β × litres. "
                "Les émissions sont estimées à 2,68 kg de CO₂ par litre.")
@@ -142,7 +152,7 @@ with fleet:
     st.download_button("Télécharger le plan complet", plan.to_csv(index=False, sep=";", decimal=",",
                        float_format="%.3f").encode("utf-8-sig"), "mineoptima.csv", "text/csv")
     with st.expander("Distances de trajet (km)"):
-        st.dataframe(pd.DataFrame(distances, index=plan.Camion, columns=SITES), width="stretch")
+        st.dataframe(pd.DataFrame(distances, index=plan.Camion, columns=sites), width="stretch")
 
 with diagnosis:
     st.subheader("Relevés des capteurs")
@@ -151,7 +161,7 @@ with diagnosis:
     st.caption("Une valeur positive indique la baisse du risque si ce capteur reprend sa médiane d’entraînement, "
                "les autres restant fixes. Ces effets ne s’additionnent pas et ne prouvent pas une cause.")
     st.dataframe(effects.round(2), width="stretch")
-    for s in SITES:
+    for s in sites:
         if effects.loc[s].max() >= 1:
             st.write(f"{s} · Effet principal possible de **{effects.loc[s].idxmax()}** "
                      f"({effects.loc[s].max():.1f} points).")

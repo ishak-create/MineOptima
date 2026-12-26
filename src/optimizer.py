@@ -4,12 +4,17 @@ import pandas as pd
 from scipy.optimize import linear_sum_assignment
 
 
-def dispatch(distances, rates, queues, alpha=1., beta=1., idle=6., consumption=2.):
+def dispatch(distances, rates, queues, alpha=1., beta=1., idle=6., consumption=2.,
+             site_names=None):
     """Distances en km, cadences en camions/h, ralenti en L/h, trajet en L/km."""
     d = np.asarray(distances, dtype=float)
     r, q = np.asarray(rates, float), np.asarray(queues, float)
     if d.ndim != 2 or not d.size or r.shape != (d.shape[1],) or q.shape != r.shape:
         raise ValueError("Dimensions incompatibles ou flotte vide.")
+    if site_names is None:
+        site_names = [f"C{i+1}" for i in range(d.shape[1])]
+    elif len(site_names) != d.shape[1]:
+        raise ValueError("Le nombre de noms doit correspondre aux concasseurs.")
     values = np.r_[d.ravel(), r, q, alpha, beta, idle, consumption]
     if not np.isfinite(values).all() or (values < 0).any() or (q % 1).any():
         raise ValueError("Valeurs positives ou nulles et files entières requises.")
@@ -36,7 +41,7 @@ def dispatch(distances, rates, queues, alpha=1., beta=1., idle=6., consumption=2
         liters = km * consumption + wait * idle / 60
         return pd.DataFrame({
             "Camion": [f"T{i+1:02}" for i in range(n)],
-            "Destination": [f"C{j+1}" for j in dest],
+            "Destination": [site_names[j] for j in dest],
             "Distance (km)": km, "Attente (min)": wait,
             "Carburant (L)": liters, "CO₂ (kg)": liters * 2.68,
             "Coût": alpha * wait + beta * liters,

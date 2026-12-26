@@ -23,6 +23,8 @@ Ouvrir l'adresse locale affichée par Streamlit. Le modèle est déjà entraîn�
 
 Le profil s'applique au site sélectionné. Les deux autres conservent leurs relevés de référence. Les paramètres de cadence et de file sont indépendants par site.
 
+Dans le panneau latéral, **Ajouter un concasseur** crée un nouveau concasseur (C4, puis C5, etc.) avec des capteurs normaux, une cadence initiale de 12 camions/h et une file vide. Il est ajouté à la comparaison, aux cartes de statut et à l'affectation optimisée. Sa distance initiale est estimée à 4 km depuis chacune des trois zones, avec la même variation aléatoire que les autres trajets.
+
 ## Reproduire les résultats
 
 ```powershell
