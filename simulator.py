@@ -16,9 +16,15 @@ PROFILES = {
 SITES = ["C1", "C2", "C3"]
 
 
-def readings(site="C1", profile="Critique"):
-    frame = pd.DataFrame([PROFILES["Normal"], [298., 309., 1580., 38., 75.],
-                          [301., 311., 1460., 44., 120.]], index=SITES, columns=list(SENSORS))
+def readings(site="C1", profile="Critique", sites=SITES):
+    defaults = {
+        "C1": PROFILES["Normal"],
+        "C2": [298., 309., 1580., 38., 75.],
+        "C3": [301., 311., 1460., 44., 120.],
+    }
+    frame = pd.DataFrame(
+        [defaults.get(name, PROFILES["Normal"]) for name in sites],
+        index=sites, columns=list(SENSORS))
     frame.loc[site] = PROFILES[profile]
     return frame
 
@@ -36,15 +42,23 @@ def assess(artifact, name, frame):
     return p[0], effects
 
 
-def routes(n, seed=42):
+def routes(n, seed=42, sites=SITES):
     # Trois zones d'extraction, avec une variation propre à chaque camion.
     base = np.array([[2., 4., 6.], [4., 2., 4.], [5., 4., 2.]])
-    return (base[np.arange(n) % 3] + np.random.default_rng(seed).uniform(-.5, .5, (n, 3))).round(2)
+    if len(sites) > len(SITES):
+        extra = np.full((3, len(sites) - len(SITES)), 4.)
+        base = np.column_stack((base, extra))
+    rng = np.random.default_rng(seed)
+    variation = rng.uniform(-.5, .5, (n, len(SITES)))
+    if len(sites) > len(SITES):
+        variation = np.column_stack((
+            variation, rng.uniform(-.5, .5, (n, len(sites) - len(SITES)))))
+    return (base[np.arange(n) % 3, :len(sites)] + variation).round(2)
 
 
-def simulate(artifact, name, frame, nominal, queues, n=18, seed=42, **options):
+def simulate(artifact, name, frame, nominal, queues, n=18, seed=42, sites=SITES, **options):
     risk, effects = assess(artifact, name, frame)
     rates = np.asarray(nominal) * (1 - .9 * risk)
-    distances = routes(n, seed)
-    classic, optimal = dispatch(distances, rates, queues, **options)
+    distances = routes(n, seed, sites)
+    classic, optimal = dispatch(distances, rates, queues, site_names=sites, **options)
     return risk, effects, rates, distances, classic, optimal

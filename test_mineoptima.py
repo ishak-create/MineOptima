@@ -13,6 +13,15 @@ from src.train import MODEL_PATH, ROOT, clean_data, TARGET
 
 
 class TestOptimization(unittest.TestCase):
+    def test_additional_crusher(self):
+        sites = ["C1", "C2", "C3", "C4"]
+        distances = routes(3, sites=sites)
+        self.assertEqual(distances.shape, (3, 4))
+        classic, optimal = dispatch(
+            distances, [0, 0, 0, 12], [0, 0, 0, 0], site_names=sites)
+        self.assertEqual(classic.Destination.tolist(), ["C4"]*3)
+        self.assertEqual(optimal.Destination.tolist(), ["C4"]*3)
+
     def test_exhaustive(self):
         d = routes(5)
         rates = [5, 12, 8]
@@ -72,6 +81,13 @@ class TestPrediction(unittest.TestCase):
 
 
 class TestDashboard(unittest.TestCase):
+    def test_add_crusher(self):
+        app = AppTest.from_file(str(ROOT / "app.py"), default_timeout=120).run()
+        app.button[0].click().run()
+        self.assertFalse(app.exception)
+        self.assertEqual(app.selectbox[0].value, "C4")
+        self.assertEqual(len(app.session_state["sensor_frame"]), 4)
+
     def test_interactions(self):
         app = AppTest.from_file(str(ROOT / "app.py"), default_timeout=120).run()
         self.assertFalse(app.exception)
